@@ -287,7 +287,8 @@
   }
 
   // Build the written arpeggio for one instrument.
-  function arpeggio(chord, instrumentId) {
+  // `inversion` 1, 2, 3 starts on the 3rd, 5th or 7th (ignored for slash chords, whose bass decides).
+  function arpeggio(chord, instrumentId, inversion = 0) {
     const inst = INSTRUMENTS[instrumentId] || INSTRUMENTS.tenor;
     const wRoot = friendlyRoot(transposeNote(chord.root, inst.steps, inst.semis), chord.minor);
     const rootStep = 4 * 7 + wRoot.letter;
@@ -298,6 +299,24 @@
       deg: t.deg,
       semis: t.semis,
     }));
+
+    let applied = 0;
+    if (!chord.bass && inversion > 0) {
+      // Keep the stack-of-thirds order (R 3 5 7 9 ...), start on the chosen tone and put
+      // the skipped ones on top, each note just above the one before.
+      const core = notes.filter((n) => n.deg <= 7).length;
+      applied = Math.min(inversion, core - 1);
+      const order = notes.slice(applied).concat(notes.slice(0, applied));
+      const placed = [order[0]];
+      for (const n of order.slice(1)) {
+        const prev = placed[placed.length - 1].midi;
+        let x = n;
+        while (x.midi <= prev) x = { ...x, step: x.step + 7, midi: x.midi + 12 };
+        while (x.midi - 12 > prev) x = { ...x, step: x.step - 7, midi: x.midi - 12 };
+        placed.push(x);
+      }
+      notes = placed.map((n) => ({ ...n, octave: Math.floor(n.step / 7) }));
+    }
 
     let wBass = null;
     if (chord.bass) {
@@ -355,6 +374,7 @@
       instrument: inst,
       written: chordLabel(wRoot, chord.suffix, wBass),
       concert: chordLabel(chord.root, chord.suffix, chord.bass),
+      inversion: applied,
       notes,
     };
   }

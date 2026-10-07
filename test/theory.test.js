@@ -74,3 +74,18 @@ test('slash chords put the bass alone at the bottom of the piano voicing', () =>
   assert.ok(!e.upper.includes(4) && !g.upper.includes(7));
   assert.ok(e.low > e.top && g.low > g.top);
 });
+
+test('inversions start on the 3rd, 5th or 7th and keep ascending', () => {
+  const run = (c, inv) => T.arpeggio(T.parseChord(c), 'concert', inv);
+  assert.deepStrictEqual(run('Cmaj7', 1).notes.map((n) => n.name), ['E', 'G', 'B', 'C']);
+  assert.deepStrictEqual(run('Cmaj7', 2).notes.map((n) => n.name), ['G', 'B', 'C', 'E']);
+  assert.deepStrictEqual(run('Cmaj7', 3).notes.map((n) => n.name), ['B', 'C', 'E', 'G']);
+  assert.strictEqual(run('C', 3).inversion, 2); // a triad has no 3rd inversion
+  assert.strictEqual(run('C/E', 2).inversion, 0); // the slash bass decides
+  for (const c of ['C13', 'Cm11', 'F7alt', 'Bb6/9']) {
+    for (const inv of [1, 2, 3]) {
+      const midis = run(c, inv).notes.map((n) => n.midi);
+      assert.ok(midis.every((m, i) => i === 0 || m > midis[i - 1]), `${c} inversion ${inv}`);
+    }
+  }
+});

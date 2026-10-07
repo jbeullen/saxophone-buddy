@@ -12,6 +12,7 @@
     bpm: 120,
     beats: 4,
     mode: 'both',
+    inversion: 0, // 0 root position, 1-3 start on the 3rd, 5th, 7th
     inputPitch: 'concert', // or 'written': chords typed as they appear on a sax part
     click: false,
     follow: true,
@@ -35,7 +36,7 @@
     parsed = state.chords.map((text) => {
       const chord = T.parseChord(text);
       if (chord.error) return { text, error: chord.error };
-      return { text, chord, arp: T.arpeggio(chord, state.instrument) };
+      return { text, chord, arp: T.arpeggio(chord, state.instrument, state.inversion) };
     });
   }
 
@@ -122,6 +123,22 @@
     (v) => {
       state.mode = v;
       save();
+    }
+  );
+
+  segmented(
+    $('#inversion'),
+    [
+      { value: 0, html: 'Root<small>root pos.</small>' },
+      { value: 1, html: '3rd<small>1st inv.</small>' },
+      { value: 2, html: '5th<small>2nd inv.</small>' },
+      { value: 3, html: '7th<small>3rd inv.</small>' },
+    ],
+    () => state.inversion,
+    (v) => {
+      state.inversion = v;
+      save();
+      renderAll();
     }
   );
 
@@ -261,10 +278,11 @@
           p.text
         )}</div><div class="concert">${esc(p.error)}</div></div>${tools}</div>`;
       } else {
+        const INV = ['', ' · 1st inversion', ' · 2nd inversion', ' · 3rd inversion'];
         const sub =
-          state.instrument === 'concert'
+          (state.instrument === 'concert'
             ? 'Concert pitch'
-            : `${inst.name} in ${inst.key} · concert ${esc(symbolText(p.arp.concert))}`;
+            : `${inst.name} in ${inst.key} · concert ${esc(symbolText(p.arp.concert))}`) + INV[p.arp.inversion];
         card.innerHTML = `<div class="card-head"><span class="num">${i + 1}</span><div class="names"><div class="chord-name">${symbolHtml(
           p.arp.written
         )}</div><div class="concert">${sub}</div></div>${tools}</div>${staffSvg(p.arp.notes, range)}`;
