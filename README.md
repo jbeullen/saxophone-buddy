@@ -3,7 +3,7 @@
 A mobile-first web page that turns chord symbols into saxophone arpeggios.
 
 - Type chords (`Cmaj`, `Cmin7b5`, `Cmaj7#11`, `C/E`, `F7alt`, `Bb13`, `C6/9`, …), one at a time or a whole progression separated by spaces, either in concert pitch (as on a lead sheet) or as written on your sax part.
-- Pick your horn: alto (E♭), tenor (B♭), soprano (B♭), baritone (E♭) or concert pitch.
+- Pick your instrument: alto (E♭), tenor (B♭), soprano (B♭), baritone (E♭), concert pitch, or bass (bass clef, sounding an octave below the written note; the piano then leaves the bass notes to you).
 - Each chord shows its written arpeggio on a treble staff. Every note head is a circle with its name inside (`A♭`, `F♯`), coloured by chord degree, with the degree (R, 3, ♭7, ♯11…) underneath.
 - Pick an inversion: start each arpeggio on the root, 3rd, 5th or 7th. Slash chords always start on their bass note.
 - Or pick "Smooth": one connected line in quarter notes through the whole progression. Each chord continues from the nearest chord tone, so changes are mostly a half or whole step, and the line turns around at a chord change near the edge of the range.

@@ -16,11 +16,18 @@
     soprano: { name: 'Soprano', key: 'B♭', steps: 1, semis: 2, sounds: 2 },
     bari: { name: 'Bari', key: 'E♭', steps: 5, semis: 9, sounds: 21 },
     concert: { name: 'Concert', key: 'C', steps: 0, semis: 0, sounds: 0 },
+    // Bass guitar / double bass: bass clef, sounding an octave below the written note.
+    bass: { name: 'Bass', key: 'C', steps: 0, semis: 0, sounds: 12, clef: 'bass' },
   };
 
-  // Written saxophone range (all saxes share fingerings): B♭3 .. F#6.
-  const RANGE_LOW = 58;
-  const RANGE_HIGH = 90;
+  // Written ranges per clef (MIDI numbers, staff steps with C4 = 28).
+  // Treble (saxophones, all sharing fingerings): B♭3 .. F#6, line D4 .. D6, middle line B4.
+  // Bass (4-string bass): E2 .. G4, line E2 .. E4, middle line D3.
+  const CLEFS = {
+    treble: { low: 58, high: 90, lineLow: 62, lineHigh: 86, middle: 71, bottomStep: 30, topStep: 38 },
+    bass: { low: 40, high: 67, lineLow: 40, lineHigh: 64, middle: 50, bottomStep: 18, topStep: 26 },
+  };
+  const clefOf = (instrumentId) => CLEFS[(INSTRUMENTS[instrumentId] || {}).clef || 'treble'];
 
   const NATURAL_SEMIS = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11, 9: 14, 11: 17, 13: 21 };
 
@@ -352,12 +359,13 @@
       notes = [{ ...bassNote, isBass: true }, ...above];
     }
 
-    // Shift by octaves to sit best inside the saxophone range and near the staff.
+    // Shift by octaves to sit best inside the instrument's range and near the staff.
+    const clef = CLEFS[inst.clef || 'treble'];
     let best = null;
-    for (const k of [-2, -1, 0, 1]) {
+    for (const k of [-3, -2, -1, 0, 1]) {
       const shifted = notes.map((n) => ({ ...n, step: n.step + 7 * k, midi: n.midi + 12 * k, octave: n.octave + k }));
-      const out = shifted.filter((n) => n.midi < RANGE_LOW || n.midi > RANGE_HIGH).length;
-      const ledger = shifted.reduce((s, n) => s + Math.max(0, 29 - n.step, n.step - 39), 0);
+      const out = shifted.filter((n) => n.midi < clef.low || n.midi > clef.high).length;
+      const ledger = shifted.reduce((s, n) => s + Math.max(0, clef.bottomStep - 1 - n.step, n.step - clef.topStep - 1), 0);
       const score = out * 100 + ledger;
       if (!best || score < best.score) best = { score, notes: shifted };
     }
@@ -381,17 +389,15 @@
 
   // ---------- Smooth line (voice leading) ----------
 
-  // Comfortable written range for the line: D4 .. D6.
-  const LINE_LOW = 62;
-  const LINE_HIGH = 86;
 
   // Every chord tone of `chord` inside the line range, spelled as in its arpeggio, low to high.
   function linePool(chord, instrumentId) {
+    const { lineLow, lineHigh } = clefOf(instrumentId);
     const pool = new Map();
     for (const n of arpeggio(chord, instrumentId).notes) {
       for (let k = -3; k <= 3; k++) {
         const midi = n.midi + 12 * k;
-        if (midi < LINE_LOW || midi > LINE_HIGH || pool.has(midi)) continue;
+        if (midi < lineLow || midi > lineHigh || pool.has(midi)) continue;
         pool.set(midi, { ...n, step: n.step + 7 * k, midi, octave: n.octave + k, concertMidi: n.concertMidi + 12 * k });
       }
     }
@@ -451,12 +457,11 @@
     return seventh === third ? [third, 5] : [third, seventh];
   }
 
-  const LINE_MIDDLE = 71; // written B4, the middle line of the staff
-
   // A guide-tone line: up to `perChord` (1 or 2) guide tones per chord. Each chord starts on
   // whichever guide tone is nearest the previous note, holding it when the chords share it,
   // then moves to the chord's other guide tone, keeping towards the middle of the staff. Pass the previous `end` to continue a line.
   function guideLine(chords, instrumentId, perChord, from = null) {
+    const LINE_MIDDLE = clefOf(instrumentId).middle; // the middle line of the staff
     let last = from ? from.midi : null;
     const out = chords.map((chord, i) => {
       if (!chord) return null;

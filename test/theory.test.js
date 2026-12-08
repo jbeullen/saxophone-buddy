@@ -138,3 +138,23 @@ test('guide-tone line uses 3rds and 7ths, holds common tones and stays centred',
   assert.deepStrictEqual(g('Cm6'), ['6', '♭3']);
   assert.deepStrictEqual(g('C7sus4'), ['4', '♭7']);
 });
+
+test('bass: concert names, bass-clef range, sounds an octave lower', () => {
+  assert.deepStrictEqual(names('Cmaj7', 'bass'), ['C', 'E', 'G', 'B']);
+  for (const sym of ['Cmaj7', 'F#m7b5', 'Bb7#9', 'E7', 'C/E', 'Abmaj7#11']) {
+    for (const n of T.arpeggio(T.parseChord(sym), 'bass').notes) {
+      assert.ok(n.midi >= 40 && n.midi <= 67, `${sym} ${n.display} ${n.midi}`);
+      assert.strictEqual(n.concertMidi, n.midi - 12);
+    }
+  }
+  // Cmaj7 starts on C3, the second space of the bass staff.
+  assert.strictEqual(T.arpeggio(T.parseChord('Cmaj7'), 'bass').notes[0].midi, 48);
+  const chords = 'Dm7 G7 Cmaj7 A7'.split(' ').map(T.parseChord);
+  let from = null;
+  for (let pass = 0; pass < 4; pass++) {
+    const smooth = T.smoothLine(chords, 'bass', 4, from);
+    for (const n of smooth.chords.flat()) assert.ok(n.midi >= 40 && n.midi <= 64);
+    from = smooth.end;
+  }
+  for (const n of T.guideLine(chords, 'bass', 2).chords.flat()) assert.ok(n.midi >= 40 && n.midi <= 64);
+});

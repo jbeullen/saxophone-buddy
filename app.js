@@ -85,9 +85,10 @@
 
   segmented(
     $('#instrument'),
-    ['alto', 'tenor', 'soprano', 'bari', 'concert'].map((id) => {
+    ['alto', 'tenor', 'soprano', 'bari', 'concert', 'bass'].map((id) => {
       const i = T.INSTRUMENTS[id];
-      return { value: id, html: `${i.name}<small>${id === 'concert' ? 'C / piano' : i.key}</small>` };
+      const sub = { concert: 'C / piano', bass: '𝄢 8vb' }[id] || i.key;
+      return { value: id, html: `${i.name}<small>${sub}</small>` };
     }),
     () => state.instrument,
     (v) => {
@@ -98,11 +99,14 @@
     }
   );
 
+  // Does the selected instrument read different chord names from the lead sheet?
+  const transposes = () => T.INSTRUMENTS[state.instrument].semis !== 0;
+
   // Concert (lead sheet) or written pitch for the instrument that's selected.
   const pitchEl = $('#input-pitch');
   function renderPitchControl() {
     const inst = T.INSTRUMENTS[state.instrument];
-    const transposing = state.instrument !== 'concert';
+    const transposing = transposes();
     pitchEl.parentElement.hidden = !transposing;
     const written = transposing && state.inputPitch === 'written';
     segmented(
@@ -205,6 +209,11 @@
   // Treble clef outline from the Noto Music font (SIL Open Font License), 1000 units per em.
   const CLEF_PATH =
     'M314 801Q300 854 291 906Q282 958 282 1012Q282 1059 288 1100Q295 1142 307 1177Q320 1217 341 1252Q362 1288 385 1311Q409 1334 427 1334Q451 1334 493 1249Q514 1206 524 1156Q534 1106 534 1049Q534 978 515 907Q496 837 459 775Q423 713 372 666L407 498Q422 500 432 501Q442 502 447 502Q508 502 556 467Q604 433 632 377Q661 321 661 254Q661 177 621 115Q582 54 503 25Q508 8 532 -117Q538 -147 541 -164Q544 -182 545 -195Q546 -208 546 -225Q546 -275 521 -314Q497 -354 455 -376Q414 -398 363 -398Q311 -398 271 -378Q231 -359 208 -324Q185 -290 185 -245Q185 -197 211 -165Q238 -133 287 -133Q329 -133 355 -163Q382 -194 382 -236Q382 -272 357 -299Q332 -326 292 -326H282Q308 -365 364 -365Q433 -365 472 -320Q511 -275 511 -205Q511 -188 507 -159Q503 -131 493 -91Q483 -51 477 -25Q472 1 470 12Q436 2 390 2Q304 2 222 52Q142 102 96 184Q50 266 50 361Q50 451 91 530Q132 609 192 675Q253 741 314 801ZM341 826Q364 838 390 870Q416 903 440 945Q464 987 479 1029Q494 1072 494 1106Q494 1142 483 1163Q472 1184 445 1184Q421 1184 398 1162Q376 1140 358 1103Q341 1067 331 1022Q321 977 321 930Q321 898 327 872Q334 846 341 826ZM398 379Q371 373 347 353Q323 334 308 306Q294 279 294 248Q294 223 307 196Q320 170 339 154Q352 142 365 136Q380 129 380 123Q380 120 370 117Q332 126 301 151Q271 176 253 211Q236 247 236 287Q236 330 253 370Q271 410 302 442Q334 474 374 490L345 641Q229 547 174 456Q120 366 120 277Q120 212 154 156Q188 100 247 65Q306 31 380 31Q400 31 420 35Q441 39 464 45ZM495 55Q593 97 593 227Q593 270 571 305Q549 341 512 362Q475 383 429 383Z';
+  // Bass clef outline (Noto Music, SIL OFL), drawn with its baseline on the second line from the bottom.
+  const BASS_CLEF_PATH = 'M50 123Q216 231 288 301Q336 348 373 408.5Q410 469 431.5 536.0Q453 603 453 669Q453 728 435 773.5Q417 819 383 845.0Q349 871 302 871Q284 871 264.5 867.0Q245 863 224 855Q181 839 158 813.5Q135 788 135 765Q135 756 143 752.0Q151 748 158 748Q168 748 183 752Q190 754 196.5 755.0Q203 756 210 756Q248 756 272 733.5Q296 711 296 674Q296 638 266 612.0Q236 586 195 586Q146 586 111 617.0Q76 648 76 697Q76 756 109 802.0Q142 848 198.5 874.0Q255 900 324 900Q400 900 460 867.0Q520 834 555.5 776.5Q591 719 591 646Q591 551 538 464Q511 419 476.5 379.0Q442 339 389 297.5Q336 256 256 208.0Q176 160 57 101ZM687 809.0Q710 809 726 793.0Q742 777 742 754.0Q742 731 726 715.5Q710 700 687 700.0Q664 700 648 715.5Q632 731 632 754.0Q632 777 648 793.0Q664 809 687 809.0ZM687 589.0Q710 589 726 573.0Q742 557 742 534.0Q742 511 726 495.5Q710 480 687 480.0Q664 480 648 495.5Q632 511 632 534.0Q632 557 648 573.0Q664 589 687 589.0Z';
+  // The staff is drawn on a treble grid; bass-clef notes sit 12 steps (G2 -> E4) higher on it.
+  const gridShift = () => (T.INSTRUMENTS[state.instrument].clef === 'bass' ? 12 : 0);
+
   const ACC = { '-2': '𝄫', '-1': '♭', '1': '♯', '2': '𝄪' };
 
   // All cards share one vertical range so the staves line up.
@@ -214,8 +223,8 @@
     for (const p of parsed) {
       if (p.error) continue;
       for (const n of cardNotes(p)) {
-        hi = Math.max(hi, n.step + 2);
-        lo = Math.min(lo, n.step - 2);
+        hi = Math.max(hi, n.step + gridShift() + 2);
+        lo = Math.min(lo, n.step + gridShift() - 2);
       }
     }
     return { hi, lo };
@@ -238,10 +247,16 @@
       parts.push(`<line class="line" x1="4" x2="${SVG_W - 4}" y1="${y}" y2="${y}"/>`);
     }
     parts.push(`<line class="line" x1="${SVG_W - 4}" x2="${SVG_W - 4}" y1="${yOf(38)}" y2="${yOf(30)}"/>`);
-    // Treble (G) clef: the curl sits on the G line.
-    parts.push(`<path class="clef" transform="translate(6 ${yOf(32)}) scale(0.048 -0.048)" d="${CLEF_PATH}"/>`);
+    if (gridShift()) {
+      // Bass (F) clef: the dots straddle the F line.
+      parts.push(`<path class="clef" transform="translate(6 ${yOf(32)}) scale(0.048 -0.048)" d="${BASS_CLEF_PATH}"/>`);
+    } else {
+      // Treble (G) clef: the curl sits on the G line.
+      parts.push(`<path class="clef" transform="translate(6 ${yOf(32)}) scale(0.048 -0.048)" d="${CLEF_PATH}"/>`);
+    }
 
-    notes.forEach((n, i) => {
+    notes.forEach((n0, i) => {
+      const n = { ...n0, step: n0.step + gridShift() };
       const x = x0 + gap * (i + 0.5);
       const y = yOf(n.step);
       const g = [`<g class="n ${n.family}" data-i="${i}">`];
@@ -285,7 +300,7 @@
         b.textContent = p.text;
       } else {
         b.innerHTML = `${esc(symbolText(p.arp.written))}${
-          state.instrument === 'concert' ? '' : `<small>${esc(symbolText(p.arp.concert))}</small>`
+          !transposes() ? '' : `<small>${esc(symbolText(p.arp.concert))}</small>`
         }`;
       }
       b.addEventListener('click', () => {
@@ -324,6 +339,8 @@
         const sub =
           (state.instrument === 'concert'
             ? 'Concert pitch'
+            : state.instrument === 'bass'
+            ? 'Bass · sounds an octave lower'
             : `${inst.name} in ${inst.key} · concert ${esc(symbolText(p.arp.concert))}`) +
           ({ smooth: ' · smooth line', guide: ' · guide tones' }[lineMode()] || INV[p.arp.inversion]);
         card.innerHTML = `<div class="card-head"><span class="num">${i + 1}</span><div class="names"><div class="chord-name">${symbolHtml(
@@ -378,7 +395,7 @@
       return;
     }
     errEl.hidden = true;
-    const written = state.instrument !== 'concert' && state.inputPitch === 'written';
+    const written = transposes() && state.inputPitch === 'written';
     state.chords.push(...(written ? tokens.map((t) => T.toConcert(t, state.instrument).text) : tokens));
     input.value = '';
     save();
@@ -531,10 +548,12 @@
           const v = T.pianoVoicing(p.chord);
           const len = slots * eighth * 0.97;
           const vel = state.mode === 'both' ? 0.5 : 0.7;
-          A.note(v.bass[0], time, len, 0.85);
-          A.note(v.bass[1], time, len, 0.6);
+          if (!bassPlays()) {
+            A.note(v.bass[0], time, len, 0.85);
+            A.note(v.bass[1], time, len, 0.6);
+          }
           v.upper.forEach((m) => A.note(m, time + 0.012, len, vel));
-        } else if (this.slot % 4 === 0 && state.mode !== 'arp') {
+        } else if (this.slot % 4 === 0 && state.mode !== 'arp' && !bassPlays()) {
           // Re-strike the bass every two beats so it keeps sounding under long chords.
           const v = T.pianoVoicing(p.chord);
           const len = Math.min(4, slots - this.slot) * eighth * 0.97;
@@ -628,6 +647,9 @@
       ],
     },
   };
+
+  // With a bass part playing, the piano leaves the bass notes to it.
+  const bassPlays = () => state.instrument === 'bass' && state.mode === 'both';
 
   // Up then down: 0 1 2 3 2 1 0 1 2 ...
   function arpPattern(n) {
