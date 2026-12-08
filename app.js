@@ -12,7 +12,7 @@
     bpm: 120,
     beats: 4,
     mode: 'both',
-    inversion: 0, // 0 root position, 1-3 start on the 3rd, 5th, 7th
+    inversion: 0, // 0 root position, 1-3 start on the 3rd, 5th, 7th, 'smooth' for a voice-led line
     inputPitch: 'concert', // or 'written': chords typed as they appear on a sax part
     click: false,
     follow: true,
@@ -32,13 +32,28 @@
   // ---------- Parsed view of the progression ----------
 
   let parsed = [];
+  let lineEnd = null; // where the smooth line of the first pass ends
+  const smoothOn = () => state.inversion === 'smooth';
+
   function reparse() {
+    const inversion = smoothOn() ? 0 : state.inversion;
     parsed = state.chords.map((text) => {
       const chord = T.parseChord(text);
       if (chord.error) return { text, error: chord.error };
-      return { text, chord, arp: T.arpeggio(chord, state.instrument, state.inversion) };
+      return { text, chord, arp: T.arpeggio(chord, state.instrument, inversion) };
     });
+    lineEnd = null;
+    if (smoothOn()) {
+      // One quarter note per beat, connected across the whole progression.
+      const line = T.smoothLine(parsed.map((p) => p.chord || null), state.instrument, state.beats);
+      parsed.forEach((p, i) => (p.line = line.chords[i]));
+      lineEnd = line.end;
+    }
+    if (player.playing) player.resetLine();
   }
+
+  // The notes a card shows and the arpeggio plays.
+  const cardNotes = (p) => (smoothOn() ? p.line : p.arp.notes);
 
   // ---------- Segmented controls ----------
 
@@ -109,6 +124,7 @@
     (v) => {
       state.beats = v;
       save();
+      if (smoothOn()) renderAll();
     }
   );
 
@@ -133,6 +149,7 @@
       { value: 1, html: '3rd<small>1st inv.</small>' },
       { value: 2, html: '5th<small>2nd inv.</small>' },
       { value: 3, html: '7th<small>3rd inv.</small>' },
+      { value: 'smooth', html: 'Smooth<small>voice-led</small>' },
     ],
     () => state.inversion,
     (v) => {
@@ -171,7 +188,7 @@
     let lo = 27;
     for (const p of parsed) {
       if (p.error) continue;
-      for (const n of p.arp.notes) {
+      for (const n of cardNotes(p)) {
         hi = Math.max(hi, n.step + 2);
         lo = Math.min(lo, n.step - 2);
       }
@@ -282,10 +299,11 @@
         const sub =
           (state.instrument === 'concert'
             ? 'Concert pitch'
-            : `${inst.name} in ${inst.key} · concert ${esc(symbolText(p.arp.concert))}`) + INV[p.arp.inversion];
+            : `${inst.name} in ${inst.key} · concert ${esc(symbolText(p.arp.concert))}`) +
+          (smoothOn() ? ' · smooth line' : INV[p.arp.inversion]);
         card.innerHTML = `<div class="card-head"><span class="num">${i + 1}</span><div class="names"><div class="chord-name">${symbolHtml(
           p.arp.written
-        )}</div><div class="concert">${sub}</div></div>${tools}</div>${staffSvg(p.arp.notes, range)}`;
+        )}</div><div class="concert">${sub}</div></div>${tools}</div>${staffSvg(cardNotes(p), range)}`;
       }
       card.addEventListener('click', (e) => {
         const act = e.target.closest('button')?.dataset.act;
@@ -309,12 +327,13 @@
     if (player.playing) return;
     A.ensure();
     const t0 = A.now() + 0.05;
-    const step = 60 / state.bpm / 2;
-    p.arp.notes.forEach((n, j) => {
+    const notes = cardNotes(p);
+    const step = (60 / state.bpm / 2) * (smoothOn() ? 2 : 1);
+    notes.forEach((n, j) => {
       A.note(n.concertMidi, t0 + j * step, step * 1.6, 0.75);
       visualQueue.push({ time: t0 + j * step, chord: parsed.indexOf(p), note: j });
     });
-    visualQueue.push({ time: t0 + p.arp.notes.length * step + 0.3, chord: -1, note: -1 });
+    visualQueue.push({ time: t0 + notes.length * step + 0.3, chord: -1, note: -1 });
     startVisuals();
   }
 
@@ -403,6 +422,7 @@
       this.playing = true;
       this.chord = 0;
       this.slot = 0;
+      this.resetLine();
       this.nextTime = A.now() + 0.08;
       this.timer = setInterval(() => this.tick(), 25);
       this.tick();
@@ -420,10 +440,19 @@
       visualQueue.length = 0;
       visualQueue.push({ time: 0, chord: -1, note: -1 });
       setPlayIcon();
+      if (smoothOn()) renderAll(); // show the first pass again
       try {
         wakeLock?.release();
       } catch (e) {}
       wakeLock = null;
+    },
+
+    // The smooth line being played. It continues on each repeat, so after the first pass
+    // it differs from the first-pass line built in reparse().
+    resetLine() {
+      this.line = parsed.map((p) => p.line);
+      this.end = lineEnd;
+      this.passes = 0;
     },
 
     jump(i) {
@@ -448,6 +477,14 @@
       const slots = state.beats * 2;
       const eighth = 60 / state.bpm / 2;
 
+      if (smoothOn() && this.chord === 0 && this.slot === 0 && this.passes++ > 0 && this.end) {
+        // Next time round, the line carries on from where it ended.
+        const next = T.smoothLine(parsed.map((q) => q.chord || null), state.instrument, state.beats, this.end);
+        this.line = next.chords;
+        this.end = next.end;
+        visualQueue.push({ time, relayout: next.chords });
+      }
+
       if (!p.error) {
         const notes = p.arp.notes;
         if (this.slot === 0 && state.mode !== 'arp') {
@@ -465,7 +502,15 @@
           A.note(v.bass[1], time, len, 0.45);
         }
         let noteIdx = -1;
-        if (state.mode !== 'chords') {
+        if (state.mode !== 'chords' && smoothOn()) {
+          // Quarter notes along the line.
+          const line = this.line[this.chord] || [];
+          const q = Math.floor(this.slot / 2);
+          if (line[q]) {
+            noteIdx = q; // stays lit for the whole beat
+            if (this.slot % 2 === 0) A.note(line[q].concertMidi, time, eighth * 1.9, 0.8);
+          }
+        } else if (state.mode !== 'chords') {
           const pattern = arpPattern(notes.length);
           noteIdx = pattern[this.slot % pattern.length];
           A.note(notes[noteIdx].concertMidi, time, eighth * 1.5, 0.8);
@@ -500,7 +545,16 @@
     const loop = () => {
       const now = A.now();
       let ev = null;
-      while (visualQueue.length && visualQueue[0].time <= now) ev = visualQueue.shift();
+      while (visualQueue.length && visualQueue[0].time <= now) {
+        ev = visualQueue.shift();
+        if (ev.relayout) {
+          // A new pass of the smooth line: redraw the cards with the notes now being played.
+          parsed.forEach((p, i) => (p.line = ev.relayout[i]));
+          renderCards();
+          shown = { chord: -1, note: -1 };
+          ev = null;
+        }
+      }
       if (ev) showPosition(ev.chord, ev.note);
       if (player.playing || visualQueue.length) rafId = requestAnimationFrame(loop);
       else {

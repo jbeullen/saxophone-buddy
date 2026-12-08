@@ -89,3 +89,29 @@ test('inversions start on the 3rd, 5th or 7th and keep ascending', () => {
     }
   }
 });
+
+test('smooth line connects chords by the nearest chord tone and always moves', () => {
+  const prog = T.splitProgression('Dm7 G7 Cmaj7 Cmaj7 Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7b9 Gm6 Gm6').map(T.parseChord);
+  for (const inst of ['tenor', 'alto', 'concert']) {
+    for (const per of [1, 2, 4, 8]) {
+      let from = null;
+      for (let pass = 0; pass < 3; pass++) {
+        const line = T.smoothLine(prog, inst, per, from);
+        const all = line.chords.flat();
+        assert.strictEqual(all.length, prog.length * per);
+        all.forEach((n, i) => {
+          assert.ok(n.midi >= 62 && n.midi <= 86, `${inst} ${n.name}${n.octave} out of range`);
+          if (i > 0) assert.notStrictEqual(n.midi, all[i - 1].midi, `${inst} repeats a note`);
+          if (i > 0) assert.ok(Math.abs(n.midi - all[i - 1].midi) <= 9, `${inst} leap ${all[i - 1].name} to ${n.name}`);
+        });
+        from = line.end;
+      }
+    }
+  }
+  // Each note belongs to its chord.
+  const line = T.smoothLine(prog, 'tenor', 4);
+  line.chords.forEach((notes, i) => {
+    const pcs = T.arpeggio(prog[i], 'tenor').notes.map((n) => n.midi % 12);
+    for (const n of notes) assert.ok(pcs.includes(n.midi % 12));
+  });
+});

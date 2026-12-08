@@ -379,6 +379,67 @@
     };
   }
 
+  // ---------- Smooth line (voice leading) ----------
+
+  // Comfortable written range for the line: D4 .. D6.
+  const LINE_LOW = 62;
+  const LINE_HIGH = 86;
+
+  // Every chord tone of `chord` inside the line range, spelled as in its arpeggio, low to high.
+  function linePool(chord, instrumentId) {
+    const pool = new Map();
+    for (const n of arpeggio(chord, instrumentId).notes) {
+      for (let k = -3; k <= 3; k++) {
+        const midi = n.midi + 12 * k;
+        if (midi < LINE_LOW || midi > LINE_HIGH || pool.has(midi)) continue;
+        pool.set(midi, { ...n, step: n.step + 7 * k, midi, octave: n.octave + k, concertMidi: n.concertMidi + 12 * k });
+      }
+    }
+    return [...pool.values()].sort((a, b) => a.midi - b.midi);
+  }
+
+  const nextInPool = (pool, last, dir) =>
+    dir > 0 ? pool.find((n) => n.midi > last) : [...pool].reverse().find((n) => n.midi < last);
+
+  // One connected line through the progression, `perChord` notes per chord. The line keeps
+  // its direction, always moves to the nearest chord tone (so a chord change is usually a
+  // half or whole step) and turns around at a chord change when it nears the edge of the range. `chords` may contain
+  // null for chords that couldn't be read. Pass the previous `end` to continue a line.
+  function smoothLine(chords, instrumentId, perChord, from = null) {
+    let last = from ? from.midi : null;
+    let dir = from ? from.dir : 1;
+    const out = chords.map((chord) => {
+      if (!chord) return null;
+      const pool = linePool(chord, instrumentId);
+      const notes = [];
+      if (last !== null) {
+        // Turn around at the chord change rather than halfway through the chord,
+        // when the current direction doesn't have room for all of this chord's notes.
+        const room = (d) => pool.filter((n) => (d > 0 ? n.midi > last : n.midi < last)).length;
+        if (room(dir) < perChord && room(-dir) > room(dir)) dir = -dir;
+      }
+      for (let i = 0; i < perChord && pool.length; i++) {
+        let next;
+        if (last === null) {
+          // Start on the lowest root (or slash bass) in range, going up.
+          const firstPc = mod(arpeggio(chord, instrumentId).notes[0].midi, 12);
+          next = pool.find((n) => mod(n.midi, 12) === firstPc) || pool[0];
+        } else {
+          next = nextInPool(pool, last, dir);
+          if (!next) {
+            dir = -dir;
+            next = nextInPool(pool, last, dir);
+          }
+        }
+        if (!next) break;
+        notes.push(next);
+        last = next.midi;
+      }
+      return notes;
+    });
+    return { chords: out, end: { midi: last, dir } };
+  }
+
   // Concert-pitch voicing for the piano accompaniment.
   // The bass is doubled an octave up (phone speakers barely play the low octave), and
   // the right hand leaves out the bass note so a slash chord's bass stands on its own.
@@ -418,6 +479,7 @@
     parseChord,
     splitProgression,
     arpeggio,
+    smoothLine,
     toConcert,
     pianoVoicing,
     noteName,
