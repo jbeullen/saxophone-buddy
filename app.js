@@ -154,6 +154,7 @@
     [
       { value: 'off', html: 'Off' },
       { value: 'swing', html: 'Swing' },
+      { value: 'brushes', html: 'Brushes' },
       { value: 'bossa', html: 'Bossa' },
       { value: 'ballad', html: 'Ballad' },
       { value: 'rock', html: 'Rock' },
@@ -584,14 +585,26 @@
         [0, 'kick', 0.25], [2, 'kick', 0.18], [4, 'kick', 0.25], [6, 'kick', 0.18],
       ],
     },
+    brushes: {
+      length: 8,
+      swing: true,
+      hits: [
+        // Left hand sweeps across the head each half bar, right hand taps the swing pattern.
+        [0, 'swirl', 0.9], [4, 'swirl', 0.9],
+        [0, 'tap', 0.6], [2, 'slap', 0.8], [3, 'tap', 0.45], [4, 'tap', 0.6], [6, 'slap', 0.8], [7, 'tap', 0.45],
+        [2, 'foot', 0.8], [6, 'foot', 0.8],
+        [0, 'kick', 0.2], [4, 'kick', 0.2],
+      ],
+    },
     ballad: {
       length: 8,
       swing: true,
       hits: [
-        [0, 'ride', 0.5], [2, 'ride', 0.6], [4, 'ride', 0.5], [6, 'ride', 0.6],
-        [2, 'foot', 0.7], [6, 'foot', 0.7],
-        [6, 'stick', 0.55],
-        [0, 'kick', 0.3],
+        // Brushes: a slow sweep on every beat, a soft slap on 2 and 4.
+        [0, 'swirl', 0.8], [2, 'swirl', 0.7], [4, 'swirl', 0.8], [6, 'swirl', 0.7],
+        [2, 'slap', 0.5], [6, 'slap', 0.5], [7, 'tap', 0.3],
+        [2, 'foot', 0.6], [6, 'foot', 0.6],
+        [0, 'kick', 0.25],
       ],
     },
     bossa: {

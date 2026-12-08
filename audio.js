@@ -73,6 +73,10 @@
     kick: { files: ['kick1', 'kick2'], level: 0.5 },
     snare: { files: ['snare1', 'snare2'], level: 0.36 },
     stick: { files: ['stick1', 'stick2'], level: 0.4 },
+    // Brushes (FluidR3_GM brush kit).
+    tap: { files: ['brush-tap1', 'brush-tap2'], level: 0.34 },
+    slap: { files: ['brush-slap1', 'brush-slap2'], level: 0.38 },
+    swirl: { files: ['brush-swirl1', 'brush-swirl2'], level: 0.3 },
   };
   const drumBuffers = {}; // name -> [AudioBuffer]
   const drumTurn = {};
