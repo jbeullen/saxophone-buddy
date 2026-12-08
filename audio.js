@@ -8,6 +8,7 @@
 
   let ctx = null;
   let input = null;
+  let drumBus = null; // drums skip the reverb: the overhead recordings carry their own room
 
   // ---------- Recorded piano ----------
 
@@ -57,6 +58,63 @@
         )
       )
     ).then(() => setStatus(samples.size >= SAMPLE_NAMES.length - 2 ? 'ready' : 'failed'));
+  }
+
+  // ---------- Drums ----------
+  // Virtuosity Drums by Versilian Studios (CC0): two takes of each sound, picked in turn
+  // so repeated hits don't sound identical. Levels balance the kit; the files are all
+  // normalised to the same peak.
+
+  const DRUM_DIR = 'samples/drums/';
+  const DRUMS = {
+    ride: { files: ['ride1', 'ride2'], level: 0.42 },
+    hat: { files: ['hat1', 'hat2'], level: 0.3 },
+    foot: { files: ['hat-foot1', 'hat-foot2'], level: 0.32 },
+    kick: { files: ['kick1', 'kick2'], level: 0.5 },
+    snare: { files: ['snare1', 'snare2'], level: 0.36 },
+    stick: { files: ['stick1', 'stick2'], level: 0.4 },
+  };
+  const drumBuffers = {}; // name -> [AudioBuffer]
+  const drumTurn = {};
+  let drumDownloads = null;
+  let drumDecoding = false;
+
+  function prefetchDrums() {
+    if (drumDownloads) return;
+    drumDownloads = Object.entries(DRUMS).flatMap(([name, d]) =>
+      d.files.map((file) =>
+        fetch(DRUM_DIR + file + '.mp3')
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+          .then((data) => ({ name, data }))
+      )
+    );
+  }
+
+  function decodeDrums() {
+    if (drumDecoding) return;
+    drumDecoding = true;
+    prefetchDrums();
+    drumDownloads.forEach((p) =>
+      p.then(({ name, data }) =>
+        new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject)).then((buf) =>
+          (drumBuffers[name] = drumBuffers[name] || []).push(buf)
+        )
+      ).catch(() => {})
+    );
+  }
+
+  // Play one drum hit. `gain` is 0..1 on top of the kit balance. Silent until loaded.
+  function drum(name, time, gain = 1) {
+    const bufs = drumBuffers[name];
+    if (!ctx || !bufs || !bufs.length) return;
+    const turn = (drumTurn[name] = ((drumTurn[name] || 0) + 1) % bufs.length);
+    const src = ctx.createBufferSource();
+    src.buffer = bufs[turn];
+    const g = ctx.createGain();
+    g.gain.value = DRUMS[name].level * gain;
+    src.connect(g);
+    g.connect(drumBus);
+    src.start(time);
   }
 
   function nearestSample(midi) {
@@ -111,6 +169,10 @@
       input.gain.value = 0.8;
       input.connect(comp);
 
+      drumBus = ctx.createGain();
+      drumBus.gain.value = 0.8;
+      drumBus.connect(comp);
+
       const verb = ctx.createConvolver();
       verb.buffer = makeImpulse(2.2);
       const wet = ctx.createGain();
@@ -121,6 +183,7 @@
     }
     if (ctx.state !== 'running') ctx.resume();
     decodeAll();
+    decodeDrums();
     return ctx;
   }
 
@@ -206,6 +269,8 @@
   root.SaxAudio = {
     ensure,
     prefetch,
+    prefetchDrums,
+    drum,
     note,
     status: () => sampleStatus,
     onStatus: (fn) => listeners.add(fn),

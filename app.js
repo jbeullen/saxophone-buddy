@@ -14,6 +14,7 @@
     mode: 'both',
     inversion: 0, // 0 root position, 1-3 start on the 3rd, 5th, 7th, 'smooth' for a voice-led line, 'guide' for guide tones
     inputPitch: 'concert', // or 'written': chords typed as they appear on a sax part
+    drums: 'swing', // off | swing | bossa | ballad | rock
     click: false,
     follow: true,
   };
@@ -144,6 +145,22 @@
     () => state.mode,
     (v) => {
       state.mode = v;
+      save();
+    }
+  );
+
+  segmented(
+    $('#drums'),
+    [
+      { value: 'off', html: 'Off' },
+      { value: 'swing', html: 'Swing' },
+      { value: 'bossa', html: 'Bossa' },
+      { value: 'ballad', html: 'Ballad' },
+      { value: 'rock', html: 'Rock' },
+    ],
+    () => state.drums,
+    (v) => {
+      state.drums = v;
       save();
     }
   );
@@ -430,6 +447,7 @@
       this.playing = true;
       this.chord = 0;
       this.slot = 0;
+      this.count = 0; // eighth notes since play, for the drum pattern
       this.resetLine();
       this.nextTime = A.now() + 0.08;
       this.timer = setInterval(() => this.tick(), 25);
@@ -473,9 +491,22 @@
     tick() {
       const ahead = A.now() + 0.12;
       while (this.nextTime < ahead) {
-        this.schedule(this.nextTime);
-        this.nextTime += 60 / state.bpm / 2;
+        const groove = DRUM_PATTERNS[state.drums];
+        const eighth = 60 / state.bpm / 2;
+        // Swing: the off-beat eighth moves late, towards a triplet. It flattens out at fast tempos.
+        const swing = groove && groove.swing && this.count % 2 ? (eighth / 3) * Math.min(1, Math.max(0, (280 - state.bpm) / 80)) : 0;
+        this.schedule(this.nextTime + swing);
+        this.playDrums(this.nextTime + swing);
+        this.count++;
+        this.nextTime += eighth;
       }
+    },
+
+    playDrums(time) {
+      const groove = DRUM_PATTERNS[state.drums];
+      if (!groove) return;
+      const slot = this.count % groove.length;
+      for (const [at, name, gain] of groove.hits) if (at === slot) A.drum(name, time, gain);
     },
 
     schedule(time) {
@@ -537,6 +568,51 @@
         this.slot = 0;
         this.chord = (this.chord + 1) % parsed.length;
       }
+    },
+  };
+
+  // ---------- Drum grooves ----------
+  // Hits per eighth note: [eighth within the pattern, drum, gain]. Beats fall on even eighths.
+  const DRUM_PATTERNS = {
+    swing: {
+      length: 8,
+      swing: true,
+      hits: [
+        // Ride "ding, ding-a ding, ding-a", hi-hat foot on 2 and 4, feathered bass drum.
+        [0, 'ride', 0.75], [2, 'ride', 1], [3, 'ride', 0.55], [4, 'ride', 0.75], [6, 'ride', 1], [7, 'ride', 0.55],
+        [2, 'foot', 0.9], [6, 'foot', 0.9],
+        [0, 'kick', 0.25], [2, 'kick', 0.18], [4, 'kick', 0.25], [6, 'kick', 0.18],
+      ],
+    },
+    ballad: {
+      length: 8,
+      swing: true,
+      hits: [
+        [0, 'ride', 0.5], [2, 'ride', 0.6], [4, 'ride', 0.5], [6, 'ride', 0.6],
+        [2, 'foot', 0.7], [6, 'foot', 0.7],
+        [6, 'stick', 0.55],
+        [0, 'kick', 0.3],
+      ],
+    },
+    bossa: {
+      length: 16, // two bars
+      swing: false,
+      hits: [
+        ...[...Array(16).keys()].map((i) => [i, 'hat', i % 2 ? 0.4 : 0.6]),
+        // Bass drum: dotted quarter + eighth, twice a bar.
+        ...[0, 3, 4, 7, 8, 11, 12, 15].map((i) => [i, 'kick', i % 4 === 0 ? 0.8 : 0.5]),
+        // Cross-stick: the bossa clave over two bars.
+        ...[0, 3, 6, 10, 13].map((i) => [i, 'stick', 0.8]),
+      ],
+    },
+    rock: {
+      length: 8,
+      swing: false,
+      hits: [
+        ...[...Array(8).keys()].map((i) => [i, 'hat', i % 2 ? 0.5 : 0.8]),
+        [0, 'kick', 1], [4, 'kick', 0.9], [5, 'kick', 0.6],
+        [2, 'snare', 1], [6, 'snare', 1],
+      ],
     },
   };
 
@@ -619,6 +695,7 @@
   const showStatus = (s) => (pianoStatus.textContent = STATUS_TEXT[s] || '');
   A.onStatus(showStatus);
   A.prefetch();
+  A.prefetchDrums();
   showStatus(A.status());
 
   renderAll();
