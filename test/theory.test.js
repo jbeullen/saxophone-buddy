@@ -115,3 +115,26 @@ test('smooth line connects chords by the nearest chord tone and always moves', (
     for (const n of notes) assert.ok(pcs.includes(n.midi % 12));
   });
 });
+
+test('guide-tone line uses 3rds and 7ths, holds common tones and stays centred', () => {
+  const prog = T.splitProgression('Dm7 G7 Cmaj7 Cmaj7').map(T.parseChord);
+  // One per chord in concert: F (3 of Dm7) is held as the 7th of G7, then E (3 of Cmaj7).
+  assert.deepStrictEqual(T.guideLine(prog, 'concert', 1).chords.map((c) => c.map((n) => n.name)), [['F'], ['F'], ['E'], ['E']]);
+  const cycle = T.splitProgression('Cm7 F7 Bbm7 Eb7 Abm7 Db7 F#m7 B7 Em7 A7 Dm7 G7').map(T.parseChord);
+  for (const inst of ['tenor', 'alto']) {
+    let from = null;
+    for (let pass = 0; pass < 6; pass++) {
+      const line = T.guideLine(cycle, inst, 2, from);
+      line.chords.forEach((notes) => {
+        assert.strictEqual(notes.length, 2);
+        assert.deepStrictEqual(notes.map((n) => n.deg).sort(), [3, 7]);
+        for (const n of notes) assert.ok(n.midi >= 62 && n.midi <= 80, `${inst} ${n.name}${n.octave} drifted`);
+      });
+      from = line.end;
+    }
+  }
+  // No 7th: the 6th stands in; sus chords use the 4th.
+  const g = (c) => T.guideLine([T.parseChord(c)], 'concert', 2).chords[0].map((n) => n.label).sort();
+  assert.deepStrictEqual(g('Cm6'), ['6', '♭3']);
+  assert.deepStrictEqual(g('C7sus4'), ['4', '♭7']);
+});

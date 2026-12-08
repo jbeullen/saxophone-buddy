@@ -440,6 +440,52 @@
     return { chords: out, end: { midi: last, dir } };
   }
 
+  // ---------- Guide-tone line ----------
+
+  // The two notes that define a chord's sound: its 3rd (or sus 4/2) and its 7th
+  // (or 6th, or the root for a plain triad). Returns degree numbers.
+  function guideDegrees(chord) {
+    const has = (d) => chord.tones.some((t) => t.deg === d);
+    const third = has(3) ? 3 : has(4) ? 4 : has(2) ? 2 : 1;
+    const seventh = has(7) ? 7 : has(6) ? 6 : 1;
+    return seventh === third ? [third, 5] : [third, seventh];
+  }
+
+  const LINE_MIDDLE = 71; // written B4, the middle line of the staff
+
+  // A guide-tone line: up to `perChord` (1 or 2) guide tones per chord. Each chord starts on
+  // whichever guide tone is nearest the previous note, holding it when the chords share it,
+  // then moves to the chord's other guide tone, keeping towards the middle of the staff. Pass the previous `end` to continue a line.
+  function guideLine(chords, instrumentId, perChord, from = null) {
+    let last = from ? from.midi : null;
+    const out = chords.map((chord, i) => {
+      if (!chord) return null;
+      const degs = guideDegrees(chord);
+      const pool = linePool(chord, instrumentId).filter((n) => degs.includes(n.deg));
+      if (!pool.length) return [];
+      const nearest = (candidates, target) =>
+        candidates.reduce((best, n) => {
+          const d = Math.abs(n.midi - target);
+          const bd = Math.abs(best.midi - target);
+          // On a tie, lean towards the middle of the staff so the line doesn't drift off.
+          return d < bd || (d === bd && Math.abs(n.midi - LINE_MIDDLE) < Math.abs(best.midi - LINE_MIDDLE)) ? n : best;
+        });
+      // The very first note: the 3rd, near the middle of the staff.
+      const first =
+        last === null ? nearest(pool.filter((n) => n.deg === degs[0]), LINE_MIDDLE) : nearest(pool, last);
+      const notes = [first];
+      if (perChord > 1) {
+        // The other guide tone, within an octave, on the side nearer the middle of the
+        // staff, so a long progression doesn't creep up or down.
+        const other = pool.filter((n) => n.deg !== first.deg && Math.abs(n.midi - first.midi) < 12);
+        if (other.length) notes.push(nearest(other, LINE_MIDDLE));
+      }
+      last = notes[notes.length - 1].midi;
+      return notes;
+    });
+    return { chords: out, end: { midi: last } };
+  }
+
   // Concert-pitch voicing for the piano accompaniment.
   // The bass is doubled an octave up (phone speakers barely play the low octave), and
   // the right hand leaves out the bass note so a slash chord's bass stands on its own.
@@ -480,6 +526,7 @@
     splitProgression,
     arpeggio,
     smoothLine,
+    guideLine,
     toConcert,
     pianoVoicing,
     noteName,

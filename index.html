@@ -314,6 +314,10 @@
   .step { width: 36px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-size: 18px; line-height: 1; }
   input[type="range"] { width: 100%; accent-color: var(--brass); margin: 0; height: 24px; }
 
+  /* Six choices: two rows of three on a phone. */
+  @media (max-width: 520px) {
+    #inversion { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+  }
   .credit { font-size: 12px; color: var(--muted); }
   .credit a { color: inherit; }
 
@@ -371,7 +375,7 @@
       <div class="seg" id="mode" role="group" aria-labelledby="mode-label"></div>
     </div>
     <div>
-      <div class="label" id="inversion-label">Start arpeggio on</div>
+      <div class="label" id="inversion-label">What you play</div>
       <div class="seg" id="inversion" role="group" aria-labelledby="inversion-label"></div>
     </div>
     <div class="toggles">

@@ -7,6 +7,7 @@ A mobile-first web page that turns chord symbols into saxophone arpeggios.
 - Each chord shows its written arpeggio on a treble staff. Every note head is a circle with its name inside (`A♭`, `F♯`), coloured by chord degree, with the degree (R, 3, ♭7, ♯11…) underneath.
 - Pick an inversion: start each arpeggio on the root, 3rd, 5th or 7th. Slash chords always start on their bass note.
 - Or pick "Smooth": one connected line in quarter notes through the whole progression. Each chord continues from the nearest chord tone, so changes are mostly a half or whole step, and the line turns around at a chord change near the edge of the range.
+- Or pick "Guide": a guide-tone line of each chord's 3rd and 7th (the 6th or root when there is no 7th, the 4th for sus chords), two per chord, holding common tones and moving by the smallest step.
 - Loop the progression on a recorded grand piano (chords, the arpeggio, or both), with tempo, beats per chord and an optional click.
 - Tap a chord card to hear its arpeggio once.
 
